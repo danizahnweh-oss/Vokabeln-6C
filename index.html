@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vocabulary Chase</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --pixel-border: 4px solid #fff;
+            --pixel-border-hover: 4px solid #ff00ff;
+        }
+
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #050505;
+            color: #ffffff;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        /* Scanline Effekt für Retro Look */
+        body::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+        }
+
+        .btn-retro {
+            background-color: #111;
+            border: var(--pixel-border);
+            text-transform: uppercase;
+            box-shadow: 4px 4px 0px #555;
+            transition: all 0.1s ease;
+        }
+
+        .btn-retro:active {
+            transform: translate(4px, 4px);
+            box-shadow: 0px 0px 0px #555;
+        }
+
+        .answer-btn {
+            background-color: #1a1a2e;
+            border: 2px solid #4a4e69;
+            box-shadow: 0 4px 0 #0f0f1a;
+            transition: all 0.1s;
+        }
+        
+        .answer-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #0f0f1a;
+        }
+
+        /* Straßen-Animation */
+        .road-stripes {
+            background-image: linear-gradient(90deg, #fff 50%, transparent 50%);
+            background-size: 40px 100%;
+            animation: moveRoad 0.5s linear infinite;
+        }
+
+        @keyframes moveRoad {
+            0% { background-position: 0 0; }
+            100% { background-position: -40px 0; }
+        }
+
+        /* Spezifische Schriftgrößen für die Formate */
+        .text-format-a { font-size: 0.8rem; line-height: 1.5; }
+        .text-format-b { font-size: 0.55rem; line-height: 1.6; text-align: left; padding: 1rem; }
+
+        @media (min-width: 768px) {
+            .text-format-a { font-size: 1.2rem; }
+            .text-format-b { font-size: 0.8rem; }
+        }
+
+        /* Custom Scrollbar falls doch mal nötig im Modal */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #111; }
+        ::-webkit-scrollbar-thumb { background: #555; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center relative">
+
+    <!-- START SCREEN -->
+    <div id="start-screen" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#050505] p-4 text-center">
+        <h1 class="text-3xl md:text-5xl text-red-500 mb-2 drop-shadow-[4px_4px_0_rgba(255,255,255,0.2)]">VOCABULARY</h1>
+        <h1 class="text-4xl md:text-6xl text-blue-500 mb-12 drop-shadow-[4px_4px_0_rgba(255,255,255,0.2)]">CHASE</h1>
+        
+        <div class="mb-10 text-xs md:text-sm text-gray-400 max-w-md leading-loose">
+            <p>Entkomme der Polizei (<span class="inline-block" style="transform: scaleX(-1);">🚓</span>)!</p>
+            <p class="mt-2">Beantworte Vokabelfragen korrekt, um den Abstand zu vergrößern.</p>
+            <p class="mt-2 text-yellow-400">Jede 1000 Punkte wird die Zeit knapper!</p>
+        </div>
+
+        <button id="btn-launch" class="btn-retro px-8 py-4 text-xl text-green-400 animate-pulse">
+            LAUNCH SESSION
+        </button>
+
+        <button id="btn-reset" class="mt-8 text-[0.6rem] text-gray-500 underline uppercase cursor-pointer">
+            Lernfortschritt zurücksetzen
+        </button>
+
+        <div class="absolute bottom-4 left-4 text-[0.5rem] text-gray-600">
+            Highscore: <span id="display-highscore-start">0</span>
+        </div>
+        <div class="absolute bottom-4 right-4 text-[0.5rem] text-gray-600">
+            Gelernt: <span id="display-learned-start">0</span> / <span id="display-total-start">0</span>
+        </div>
+    </div>
+
+    <!-- GAME UI -->
+    <div id="game-ui" class="hidden w-full h-full flex flex-col relative z-10">
+        
+        <!-- Header (Stats) -->
+        <div class="flex justify-between items-center p-4 h-[10%] bg-black border-b-2 border-gray-800">
+            <div class="text-[0.6rem] md:text-sm text-yellow-400">SCORE: <span id="ui-score">0</span></div>
+            <div class="text-[0.6rem] md:text-sm text-red-500" id="ui-time">10.0s</div>
+            <div class="text-[0.6rem] md:text-sm text-blue-400">LVL: <span id="ui-level">1</span></div>
+        </div>
+
+        <!-- Chase Animation Area -->
+        <div class="relative w-full h-[25%] bg-gray-900 overflow-hidden border-b-4 border-gray-700">
+            <!-- Skyline Background -->
+            <div class="absolute bottom-0 w-full h-1/2 flex items-end opacity-20">
+                <div class="w-12 h-full bg-blue-900 mx-1"></div>
+                <div class="w-8 h-3/4 bg-purple-900 mx-1"></div>
+                <div class="w-16 h-5/6 bg-indigo-900 mx-1"></div>
+                <div class="w-10 h-1/2 bg-blue-900 mx-1"></div>
+                <div class="w-20 h-full bg-gray-800 mx-1"></div>
+                <div class="w-12 h-2/3 bg-purple-800 mx-1"></div>
+            </div>
+            
+            <!-- Road -->
+            <div class="absolute bottom-0 w-full h-1/3 bg-gray-800">
+                <div class="road-stripes absolute top-1/2 left-0 w-full h-[2px] transform -translate-y-1/2"></div>
+            </div>
+
+            <!-- Vehicles -->
+            <div id="police-car" class="absolute bottom-[5%] text-4xl md:text-6xl z-20" style="left: 10%;"><span class="inline-block" style="transform: scaleX(-1);">🚓</span></div>
+            <div id="player-bike" class="absolute bottom-[5%] text-4xl md:text-6xl z-20" style="left: 80%;"><span class="inline-block" style="transform: scaleX(-1);">🏍️</span></div>
+            
+            <!-- Siren Light Effect -->
+            <div id="siren-flash" class="absolute inset-0 bg-red-500 opacity-0 pointer-events-none z-30 transition-opacity duration-100"></div>
+        </div>
+
+        <!-- Question Area -->
+        <div class="flex-grow flex flex-col items-center justify-center p-4 bg-[#0a0a0a]">
+            <div id="question-text" class="text-center w-full mb-8 min-h-[4rem] flex items-center justify-center break-words text-format-a">
+                Loading...
+            </div>
+            
+            <!-- Answer Grid -->
+            <div id="answers-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-3xl">
+                <button class="answer-btn text-white w-full rounded p-4 text-center break-words"></button>
+                <button class="answer-btn text-white w-full rounded p-4 text-center break-words"></button>
+                <button class="answer-btn text-white w-full rounded p-4 text-center break-words"></button>
+                <button class="answer-btn text-white w-full rounded p-4 text-center break-words"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div id="game-over-screen" class="hidden absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4 text-center">
+        <h2 class="text-4xl text-red-600 mb-4 animate-bounce">BUSTED!</h2>
+        <div class="text-6xl mb-8"><span class="inline-block" style="transform: scaleX(-1);">🚓</span>💥<span class="inline-block" style="transform: scaleX(-1);">🏍️</span></div>
+        
+        <p class="text-sm mb-4 text-gray-300">Final Score: <span id="final-score" class="text-yellow-400">0</span></p>
+        <p class="text-[0.6rem] mb-8 text-gray-500">Du hast <span id="session-learned">0</span> neue Vokabeln gemeistert.</p>
+        
+        <button id="btn-restart" class="btn-retro px-6 py-3 text-lg text-white">TRY AGAIN</button>
+    </div>
+
+    <script>
+        /**
+         * VOCABULARY DATABASE
+         * Extracted from the provided document images.
+         * Contains Format A (sentence with blank) and Format B (Abitur-level complex definition).
+         */
+        const vocabDB = [
+            { id: "v1", word: "attraction", sentence: "The blob is only one of Green Moose Camp's ______.", complexDef: "Eine signifikante Lokalität oder Einrichtung, welche primär durch ihre einzigartigen Merkmale ein starkes touristisches Besucherinteresse generiert." },
+            { id: "v2", word: "display", sentence: "At a flower show you can see a wonderful ______ of flowers.", complexDef: "Eine systematisch arrangierte Präsentation von Objekten oder Informationen, explizit konzipiert zur visuellen Rezeption durch ein Publikum." },
+            { id: "v3", word: "paddle", sentence: "Let's ______ across the lake.", complexDef: "Der physische Akt der Fortbewegung eines kleinen Wasserfahrzeugs mittels eines handgeführten Rudergeräts ohne physische Fixierung am Bootskörper." },
+            { id: "v4", word: "current", sentence: "Don't go swimming here. The ______s are dangerous.", complexDef: "Eine kohärente, gerichtete und kontinuierliche Fließbewegung innerhalb eines fluiden Mediums, wie Wasser oder Luft, oft beeinflusst durch topografische Gegebenheiten." },
+            { id: "v5", word: "capsize", sentence: "Oh no! Our boat is going to ______!", complexDef: "Der kritische Vorfall, bei dem ein Wasserfahrzeug seine physikalische Stabilität verliert und sich um seine Längsachse in eine invertierte Position dreht." },
+            { id: "v6", word: "planet", sentence: "Aliens come from a different ______.", complexDef: "Ein massereicher, sphärischer Himmelskörper, welcher sich auf einer stabilen, elliptischen Umlaufbahn um ein dominantes Zentralgestirn bewegt." },
+            { id: "v7", word: "spaceship", sentence: "In science-fiction stories people often travel through space in ______s.", complexDef: "Ein hochkomplexes technologisches Vehikel, konstruiert für die anspruchsvolle Navigation und den sicheren Transport im extraterrestrischen Vakuum." },
+            { id: "v8", word: "sightseeing", sentence: "Let's go ______ in Chicago!", complexDef: "Die touristische Aktivität des organisierten Besuchens und Betrachtens von kulturell, historisch oder architektonisch relevanten Sehenswürdigkeiten." },
+            { id: "v9", word: "youth hostel", sentence: "A ______ is a cheap place where young people can stay.", complexDef: "Eine budgetfreundliche, gemeinschaftsorientierte Beherbergungsstätte, die primär von einer jüngeren demografischen Zielgruppe auf Reisen frequentiert wird." },
+            { id: "v10", word: "key", sentence: "What were the ______ points of his presentation?", complexDef: "Ein Attribut, das die fundamentale Relevanz, die entscheidende Bedeutung oder die zentrale Rolle eines Elements in einem spezifischen Kontext hervorhebt." },
+            { id: "v11", word: "countryside", sentence: "We took a trip to the ______. It was beautiful.", complexDef: "Geografische Räume abseits urbaner Ballungszentren, charakterisiert durch agrikulturelle Nutzung, geringe Bevölkerungsdichte und weitreichende natürliche Ökosysteme." },
+            { id: "v12", word: "track", sentence: "Do you see these ______s? They are of a cougar.", complexDef: "Eine physische Markierung im Terrain, die als direkter Indikator für die vorausgegangene Passage eines spezifischen Lebewesens oder Objekts dient." },
+            { id: "v13", word: "yawn", sentence: "I know you're tired, but please try not to ______ all the time.", complexDef: "Ein unwillkürlicher, meist von Müdigkeit oder Langeweile induzierter physiologischer Reflex, charakterisiert durch eine tiefe Inhalation bei weit geöffnetem Mund." },
+            { id: "v14", word: "tent", sentence: "I don't want to sleep in a ______. Let's go to a youth hostel.", complexDef: "Eine temporäre, portable Schutzarchitektur, üblicherweise bestehend aus textilen Membranen, welche über ein demontierbares Stützgerüst gespannt werden." },
+            { id: "v15", word: "against", sentence: "It was ______ the rules to leave the camp at night.", complexDef: "Die Positionierung in direkter Opposition, im Widerspruch oder in konfrontativer Haltung zu einer Regel, einer Person oder einem physikalischen Widerstand." },
+            { id: "v16", word: "grab", sentence: "Holly ______bed her bag and left the house.", complexDef: "Der abrupte, oftmals hastige physische Akt des Ergreifens oder Ansichreißens eines Objekts mittels der Hände." },
+            { id: "v17", word: "flashlight", sentence: "It's dark outside. We need ______s.", complexDef: "Ein kompakter, handgeführter Emittent gerichteten Lichts, der für seine Funktionalität auf autarke, portable elektrische Energiequellen angewiesen ist." },
+            { id: "v18", word: "pretty", sentence: "I think that's a ______ silly idea.", complexDef: "Ein Adverb zur Modifikation eines Adjektivs, welches eine signifikante, wenn auch nicht absolute, Intensität oder Ausprägung einer bestimmten Eigenschaft ausdrückt." },
+            { id: "v19", word: "tiptoe", sentence: "Shhh, you must ______. Don't make any noise!", complexDef: "Eine spezifische, geräuschminimierende Fortbewegungsart, bei der das Körpergewicht ausschließlich auf den distalen Phalangen (Zehenspitzen) balanciert wird." },
+            { id: "v20", word: "towards", sentence: "They went out of the house and walked ______ the river.", complexDef: "Eine präpositionale Richtungsangabe, die eine räumliche oder zeitliche Bewegung in die unmittelbare Nähe eines definierten Zielobjekts impliziert." },
+            { id: "v21", word: "pretend", sentence: "He tried to ______ he didn't hear me.", complexDef: "Die bewusste und intentionale Simulation einer nicht realen Situation oder Emotion, oft mit dem Zweck der Täuschung oder im Kontext spielerischer Interaktion." },
+            { id: "v22", word: "grunt", sentence: "Pigs usually ______ when they are eating.", complexDef: "Die Artikulation eines tiefen, gutturalen Lautes, der häufig von bestimmten Säugetieren oder von Menschen bei physischer Anstrengung emittiert wird." },
+            { id: "v23", word: "wide", sentence: "The river here is very ______.", complexDef: "Eine dimensionale Eigenschaft, die eine überdurchschnittliche räumliche Ausdehnung in der horizontalen Achse zwischen zwei lateralen Begrenzungen beschreibt." },
+            { id: "v24", word: "calm", sentence: "The sea was completely ______.", complexDef: "Ein Zustand absoluter meteorologischer oder psychologischer Ruhe, charakterisiert durch die vollständige Absenz von Turbulenzen, Agitation oder Stressfaktoren." },
+            { id: "v25", word: "splash", sentence: "The kids like to ______ in the pool.", complexDef: "Die dynamische Verdrängung einer Flüssigkeit durch einen physischen Impakt, resultierend in der unkontrollierten Zerstreuung von Flüssigkeitspartikeln in die Umgebung." },
+            { id: "v26", word: "backwards", sentence: "He took a step ______.", complexDef: "Eine vektorielle Richtungsangabe, die eine Bewegung entgegengesetzt der primären frontalen Orientierung eines Subjekts oder Objekts definiert." },
+            { id: "v27", word: "attack", sentence: "The dog tried to ______ the postman.", complexDef: "Die Initiierung einer offensiven, oft gewaltsamen Handlung gegen eine Entität mit der Intention, physischen Schaden zuzufügen oder strategische Dominanz zu etablieren." },
+            { id: "v28", word: "statue", sentence: "There is a large ______ in the center of the park.", complexDef: "Eine dreidimensionale, skulpturale Repräsentation einer Entität, typischerweise gefertigt aus dauerhaften, widerstandsfähigen Materialien wie Stein, Bronze oder Marmor." },
+            { id: "v29", word: "lift", sentence: "Can you help me ______ this heavy box?", complexDef: "Der biomechanische oder mechanische Prozess der vertikalen Elevation eines Objekts entgegen der manifesten Gravitationskraft." },
+            { id: "v30", word: "stone", sentence: "He threw a ______ into the water.", complexDef: "Ein solides, nicht-metallisches Mineralaggregat von natürlicher Herkunft, welches einen fundamentalen Baustein der terrestrischen Lithosphäre bildet." },
+            { id: "v31", word: "terrible", sentence: "The weather yesterday was ______.", complexDef: "Ein evaluatives Adjektiv, welches einen Zustand oder ein Ereignis von extrem negativer Qualität, auslösend für starken Schrecken oder massives Unbehagen, beschreibt." },
+            { id: "v32", word: "realistic", sentence: "The movie's special effects were very ______.", complexDef: "Eine Eigenschaft, die eine hochgradig akkurate und authentische Repräsentation der ontologischen Realität oder plausibler physikalischer Gegebenheiten indiziert." }
+        ];
+
+        // --- GAME STATE ---
+        let state = {
+            score: 0,
+            highScore: parseInt(localStorage.getItem('vocabChaseHighscore')) || 0,
+            learnedIDs: JSON.parse(localStorage.getItem('vocabChaseLearnedIDs')) || [],
+            sessionLearned: 0,
+            currentWord: null,
+            format: null, // 'A' or 'B'
+            timeLimit: 10000,
+            startTime: 0,
+            level: 1,
+            animationFrameId: null,
+            isPlaying: false,
+            sirenInterval: null
+        };
+
+        // --- AUDIO ENGINE (8-Bit) ---
+        let audioCtx;
+        
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(freq, type, duration, vol=0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gainNode.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playCorrectSound() {
+            if (!audioCtx) return;
+            playTone(440, 'square', 0.1, 0.05); // A4
+            setTimeout(() => playTone(554, 'square', 0.1, 0.05), 100); // C#5
+            setTimeout(() => playTone(659, 'square', 0.2, 0.05), 200); // E5
+        }
+
+        function playCrashSound() {
+            if (!audioCtx) return;
+            playTone(150, 'sawtooth', 0.5, 0.2);
+            setTimeout(() => playTone(100, 'sawtooth', 0.5, 0.2), 100);
+            setTimeout(() => playTone(50, 'sawtooth', 0.8, 0.2), 200);
+        }
+
+        function toggleSirenVisual() {
+            const flash = document.getElementById('siren-flash');
+            if (flash.style.opacity === '0.2') {
+                flash.style.opacity = '0';
+                flash.style.backgroundColor = 'blue';
+            } else {
+                flash.style.opacity = '0.2';
+                flash.style.backgroundColor = 'red';
+            }
+        }
+
+        function startSiren() {
+            if (state.sirenInterval) clearInterval(state.sirenInterval);
+            state.sirenInterval = setInterval(() => {
+                if (state.isPlaying) {
+                    toggleSirenVisual();
+                    // Low vol background siren tick
+                    if (audioCtx && Math.random() > 0.5) playTone(300, 'triangle', 0.1, 0.01);
+                    else if (audioCtx) playTone(400, 'triangle', 0.1, 0.01);
+                }
+            }, 500);
+        }
+
+        function stopSiren() {
+            clearInterval(state.sirenInterval);
+            document.getElementById('siren-flash').style.opacity = '0';
+        }
+
+        // --- CORE LOGIC ---
+
+        function initUI() {
+            document.getElementById('display-highscore-start').innerText = state.highScore;
+            document.getElementById('display-learned-start').innerText = state.learnedIDs.length;
+            document.getElementById('display-total-start').innerText = vocabDB.length;
+            
+            document.getElementById('btn-launch').addEventListener('click', () => {
+                initAudio();
+                startGame();
+            });
+
+            document.getElementById('btn-restart').addEventListener('click', startGame);
+            
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                if (confirm('Lernfortschritt wirklich löschen?')) {
+                    state.learnedIDs = [];
+                    localStorage.removeItem('vocabChaseLearnedIDs');
+                    initUI();
+                }
+            });
+
+            // Bind answer buttons
+            const btns = document.querySelectorAll('.answer-btn');
+            btns.forEach(btn => {
+                btn.addEventListener('click', (e) => handleAnswer(e.target.innerText));
+            });
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            
+            state.score = 0;
+            state.sessionLearned = 0;
+            state.level = 1;
+            state.isPlaying = true;
+            updateStatsUI();
+            
+            startSiren();
+            nextQuestion();
+        }
+
+        function getUnlearnedWords() {
+            let pool = vocabDB.filter(w => !state.learnedIDs.includes(w.id));
+            if (pool.length < 4) {
+                // Stack empty or almost empty -> Reset learning progress
+                state.learnedIDs = [];
+                localStorage.removeItem('vocabChaseLearnedIDs');
+                pool = vocabDB;
+            }
+            return pool;
+        }
+
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        function nextQuestion() {
+            if (!state.isPlaying) return;
+
+            // Update Time Limit based on Level
+            state.level = Math.floor(state.score / 1000) + 1;
+            // 10s base, -0.5s per level-up. Minimum 4s.
+            state.timeLimit = Math.max(4000, 10000 - ((state.level - 1) * 500));
+            
+            updateStatsUI();
+
+            const pool = getUnlearnedWords();
+            const targetWord = pool[Math.floor(Math.random() * pool.length)];
+            state.currentWord = targetWord;
+            
+            // Randomly pick format A (50%) or B (50%)
+            state.format = Math.random() > 0.5 ? 'A' : 'B';
+            
+            const questionEl = document.getElementById('question-text');
+            const btns = document.querySelectorAll('.answer-btn');
+            
+            // Build Distractors
+            let distractors = vocabDB.filter(w => w.id !== targetWord.id);
+            distractors = shuffle(distractors).slice(0, 3);
+            let options = [targetWord, ...distractors];
+            options = shuffle(options);
+
+            if (state.format === 'A') {
+                // Format A: Sentence with Blank
+                questionEl.innerText = targetWord.sentence;
+                questionEl.className = "text-center w-full mb-8 min-h-[4rem] flex items-center justify-center break-words text-format-a text-white";
+                
+                options.forEach((opt, idx) => {
+                    btns[idx].innerText = opt.word;
+                    btns[idx].className = "answer-btn text-white w-full rounded p-4 text-center break-words text-format-a";
+                });
+            } else {
+                // Format B: Word + Complex Definition
+                questionEl.innerText = `Wort: ${targetWord.word}`;
+                questionEl.className = "text-center w-full mb-8 min-h-[4rem] flex items-center justify-center break-words text-format-a text-yellow-400";
+                
+                options.forEach((opt, idx) => {
+                    btns[idx].innerText = opt.complexDef;
+                    btns[idx].className = "answer-btn text-white w-full rounded p-4 text-center break-words text-format-b";
+                });
+            }
+
+            state.startTime = performance.now();
+            
+            if (state.animationFrameId) cancelAnimationFrame(state.animationFrameId);
+            state.animationFrameId = requestAnimationFrame(updateChase);
+        }
+
+        function handleAnswer(selectedText) {
+            if (!state.isPlaying) return;
+            
+            let isCorrect = false;
+            if (state.format === 'A' && selectedText === state.currentWord.word) isCorrect = true;
+            if (state.format === 'B' && selectedText === state.currentWord.complexDef) isCorrect = true;
+
+            if (isCorrect) {
+                // Correct!
+                playCorrectSound();
+                state.score += 100;
+                
+                // Save progress
+                if (!state.learnedIDs.includes(state.currentWord.id)) {
+                    state.learnedIDs.push(state.currentWord.id);
+                    localStorage.setItem('vocabChaseLearnedIDs', JSON.stringify(state.learnedIDs));
+                    state.sessionLearned++;
+                }
+                
+                // Small bonus time visual feedback could go here
+                document.getElementById('player-bike').style.transform = "translateX(20px)";
+                setTimeout(() => { document.getElementById('player-bike').style.transform = "translateX(0)"; }, 200);
+
+                nextQuestion();
+            } else {
+                // Instant Game Over on wrong answer
+                triggerGameOver();
+            }
+        }
+
+        function updateChase(timestamp) {
+            if (!state.isPlaying) return;
+
+            const elapsed = timestamp - state.startTime;
+            let progress = elapsed / state.timeLimit;
+            
+            // UI Time Update
+            const timeLeft = Math.max(0, (state.timeLimit - elapsed) / 1000);
+            document.getElementById('ui-time').innerText = timeLeft.toFixed(1) + 's';
+
+            // Visual Chase Logic
+            // Police starts at 10vw. Bike is static at 80vw.
+            // Police moves from 10% to 80% over the timeLimit.
+            const startLeft = 10;
+            const targetLeft = 80;
+            const currentLeft = startLeft + ((targetLeft - startLeft) * progress);
+            
+            document.getElementById('police-car').style.left = `${currentLeft}%`;
+
+            if (progress >= 1) {
+                // Time up! Busted!
+                document.getElementById('police-car').style.left = `80%`;
+                triggerGameOver();
+            } else {
+                state.animationFrameId = requestAnimationFrame(updateChase);
+            }
+        }
+
+        function triggerGameOver() {
+            state.isPlaying = false;
+            cancelAnimationFrame(state.animationFrameId);
+            stopSiren();
+            playCrashSound();
+            
+            // Update Highscore
+            if (state.score > state.highScore) {
+                state.highScore = state.score;
+                localStorage.setItem('vocabChaseHighscore', state.highScore);
+            }
+
+            // Show Screen
+            setTimeout(() => {
+                document.getElementById('game-ui').classList.add('hidden');
+                document.getElementById('game-over-screen').classList.remove('hidden');
+                
+                document.getElementById('final-score').innerText = state.score;
+                document.getElementById('session-learned').innerText = state.sessionLearned;
+                
+                // Update start screen data for next view
+                document.getElementById('display-highscore-start').innerText = state.highScore;
+                document.getElementById('display-learned-start').innerText = state.learnedIDs.length;
+            }, 500); // short delay for crash visual
+        }
+
+        function updateStatsUI() {
+            document.getElementById('ui-score').innerText = state.score;
+            document.getElementById('ui-level').innerText = state.level;
+        }
+
+        // --- INIT ---
+        window.addEventListener('DOMContentLoaded', initUI);
+
+    </script>
+</body>
+</html>
